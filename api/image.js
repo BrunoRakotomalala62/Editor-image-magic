@@ -2,15 +2,10 @@
  * Serverless function Vercel : GET/POST /api/image
  * Édite une image via un prompt textuel (Magic Hour).
  *
- * Mode GET (image externe) :
- *   /api/image?prompt=...&image_url=...&uid=...
- *
- * Mode POST (image en base64, pour les pièces jointes Messenger) :
- *   body JSON : { prompt, image_b64, uid }
+ * Paramètres : prompt (requis), image_url ou image_b64, uid (requis), model (optionnel).
  */
 const { uploadSourceImage, uploadSourceBuffer, createImageEdit, getImageProject } = require("../lib/magichour");
 
-/** Extrait le type MIME et la base64 depuis une data URL. */
 function parseDataUrl(dataUrl) {
   const m = dataUrl.match(/^data:([^;]+);base64,(.+)$/s);
   if (m) {
@@ -19,7 +14,6 @@ function parseDataUrl(dataUrl) {
   return { mime: "", base64: dataUrl };
 }
 
-/** Détermine l'extension depuis le type MIME. */
 function extensionFromMime(mime) {
   const map = {
     "image/png": "png",
@@ -46,23 +40,23 @@ function extensionFromBuffer(buffer) {
 }
 
 module.exports = async (req, res) => {
-  let prompt, image_url, image_b64, uid;
+  let prompt, image_url, image_b64, uid, model;
 
   if (req.method === "POST") {
-    // Body JSON (Express a déjà parse si content-type application/json)
     const body = req.body || {};
     prompt = body.prompt;
     image_url = body.image_url;
     image_b64 = body.image_b64;
     uid = body.uid;
+    model = body.model;
   } else {
     prompt = req.query.prompt;
     image_url = req.query.image_url;
     image_b64 = req.query.image_b64;
     uid = req.query.uid;
+    model = req.query.model;
   }
 
-  // ---- Validation des paramètres ----
   if (!prompt) {
     return res.status(400).json({ error: "Le paramètre 'prompt' est requis." });
   }
@@ -70,15 +64,12 @@ module.exports = async (req, res) => {
     return res.status(400).json({ error: "Le paramètre 'uid' est requis." });
   }
   if (!image_url && !image_b64) {
-    return res.status(400).json({
-      error: "Il faut fournir 'image_url' ou 'image_b64'.",
-    });
+    return res.status(400).json({ error: "Il faut fournir 'image_url' ou 'image_b64'." });
   }
 
   try {
     let filePath;
 
-    // Priorité à la base64 (plus fiable pour les pièces jointes Messenger)
     if (image_b64) {
       const { mime, base64 } = parseDataUrl(image_b64);
       const buffer = Buffer.from(base64, "base64");
@@ -91,17 +82,15 @@ module.exports = async (req, res) => {
       filePath = await uploadSourceImage(image_url);
     }
 
-    // 2) Soumettre la tâche d'édition
-    const job = await createImageEdit({ prompt, imageFilePath: filePath, uid });
+    const job = await createImageEdit({ prompt, imageFilePath: filePath, uid, model });
 
-    // 3) Attendre la fin du rendu
     const result = await getImageProject(job.id);
 
-    // 4) Répondre
     return res.json({
       success: true,
       uid,
       prompt,
+      model: model || "flux-2-klein",
       project_id: job.id,
       credits_charged: job.credits_charged,
       status: result.status,

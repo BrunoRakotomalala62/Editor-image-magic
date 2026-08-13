@@ -59,7 +59,7 @@ async function uploadOne({ url, b64 }) {
 }
 
 module.exports = async (req, res) => {
-  let prompt, image_url1, image_url2, image_b64_1, image_b64_2, uid;
+  let prompt, image_url1, image_url2, image_b64_1, image_b64_2, uid, model;
 
   if (req.method === "POST") {
     const body = req.body || {};
@@ -69,6 +69,7 @@ module.exports = async (req, res) => {
     image_b64_1 = body.image_b64_1;
     image_b64_2 = body.image_b64_2;
     uid = body.uid;
+    model = body.model;
   } else {
     prompt = req.query.prompt;
     image_url1 = req.query.image_url1;
@@ -76,6 +77,7 @@ module.exports = async (req, res) => {
     image_b64_1 = req.query.image_b64_1;
     image_b64_2 = req.query.image_b64_2;
     uid = req.query.uid;
+    model = req.query.model;
   }
 
   if (!prompt) {
@@ -99,6 +101,7 @@ module.exports = async (req, res) => {
       prompt,
       imageFilePaths: [filePath1, filePath2],
       uid,
+      model,
     });
 
     const result = await getImageProject(job.id);
@@ -107,6 +110,7 @@ module.exports = async (req, res) => {
       success: true,
       uid,
       prompt,
+      model: model || "flux-2-klein",
       project_id: job.id,
       credits_charged: job.credits_charged,
       status: result.status,
