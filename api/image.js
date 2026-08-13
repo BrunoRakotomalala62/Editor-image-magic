@@ -1,16 +1,16 @@
 /**
- * Serverless function Vercel : GET /api/image
+ * Serverless function Vercel : GET/POST /api/image
  * Édite une image via un prompt textuel (Magic Hour).
  *
- * Paramètres acceptés :
- *  - prompt     : instruction d'édition (obligatoire)
- *  - image_url  : URL publique de l'image source
- *  - image_b64  : image en base64 (data URL ou base64 brute) — alternative à image_url
- *  - uid        : identifiant libre (obligatoire)
+ * Mode GET (image externe) :
+ *   /api/image?prompt=...&image_url=...&uid=...
+ *
+ * Mode POST (image en base64, pour les pièces jointes Messenger) :
+ *   body JSON : { prompt, image_b64, uid }
  */
 const { uploadSourceImage, uploadSourceBuffer, createImageEdit, getImageProject } = require("../lib/magichour");
 
-/** Extrait le type MIME et les octets depuis une data URL. */
+/** Extrait le type MIME et la base64 depuis une data URL. */
 function parseDataUrl(dataUrl) {
   const m = dataUrl.match(/^data:([^;]+);base64,(.+)$/s);
   if (m) {
@@ -46,7 +46,21 @@ function extensionFromBuffer(buffer) {
 }
 
 module.exports = async (req, res) => {
-  const { prompt, image_url, image_b64, uid } = req.query;
+  let prompt, image_url, image_b64, uid;
+
+  if (req.method === "POST") {
+    // Body JSON (Express a déjà parse si content-type application/json)
+    const body = req.body || {};
+    prompt = body.prompt;
+    image_url = body.image_url;
+    image_b64 = body.image_b64;
+    uid = body.uid;
+  } else {
+    prompt = req.query.prompt;
+    image_url = req.query.image_url;
+    image_b64 = req.query.image_b64;
+    uid = req.query.uid;
+  }
 
   // ---- Validation des paramètres ----
   if (!prompt) {
