@@ -1,7 +1,7 @@
 {
   "version": 2,
   "functions": {
-    "api/index.js": {
+    "api/image.js": {
       "maxDuration": 60
     }
   }
