@@ -1,14 +1,17 @@
 const express = require("express");
-
-// On charge le fichier .env (contient la clé API Magic Hour)
-require("dotenv").config();
-
 const { createImageEdit, getImageProject } = require("./magichour");
 
 const app = express();
 app.use(express.json());
 
-const PORT = process.env.PORT || 3000;
+// Environnements de développement (Vercel injecte ses propres env vars)
+if (process.env.NODE_ENV !== "production") {
+  try {
+    require("dotenv").config();
+  } catch (e) {
+    // dotenv non installé : on ignore
+  }
+}
 
 /**
  * GET /api/image?prompt=...&image_url=...&uid=...
@@ -70,17 +73,19 @@ app.get("/api/image", async (req, res) => {
   }
 });
 
-// GET /health — vérification simple de l'état du serveur
-app.get("/health", (req, res) => {
+// GET /api/health — vérification simple de l'état du serveur
+app.get("/api/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
-// Pour Vercel : on exporte l'app au lieu de faire app.listen
-module.exports = app;
-
-// Lancement local uniquement
-if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`✅ Magic Hour API démarrée sur http://localhost:${PORT}`);
+// Page d'accueil (évite le 404 à la racine)
+app.get("/", (req, res) => {
+  res.json({
+    name: "Editor Image Magic",
+    message: "API d'édition d'image basée sur Magic Hour",
+    usage: "GET /api/image?prompt=...&image_url=...&uid=...",
+    health: "/api/health",
   });
-}
+});
+
+module.exports = app;
