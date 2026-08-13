@@ -1,26 +1,81 @@
 /**
  * Serverless function Vercel : GET /api/image
  * Édite une image via un prompt textuel (Magic Hour).
+ *
+ * Paramètres acceptés :
+ *  - prompt     : instruction d'édition (obligatoire)
+ *  - image_url  : URL publique de l'image source
+ *  - image_b64  : image en base64 (data URL ou base64 brute) — alternative à image_url
+ *  - uid        : identifiant libre (obligatoire)
  */
-const { uploadSourceImage, createImageEdit, getImageProject } = require("../lib/magichour");
+const { uploadSourceImage, uploadSourceBuffer, createImageEdit, getImageProject } = require("../lib/magichour");
+
+/** Extrait le type MIME et les octets depuis une data URL. */
+function parseDataUrl(dataUrl) {
+  const m = dataUrl.match(/^data:([^;]+);base64,(.+)$/s);
+  if (m) {
+    return { mime: m[1], base64: m[2] };
+  }
+  return { mime: "", base64: dataUrl };
+}
+
+/** Détermine l'extension depuis le type MIME. */
+function extensionFromMime(mime) {
+  const map = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/webp": "webp",
+    "image/heic": "heic",
+    "image/heif": "heif",
+    "image/avif": "avif",
+    "image/bmp": "bmp",
+    "image/tiff": "tiff",
+    "image/gif": "gif",
+  };
+  return map[mime] || "jpg";
+}
+
+function extensionFromBuffer(buffer) {
+  if (buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8) return "jpg";
+  if (buffer.length > 8 && buffer.toString("ascii", 0, 8) === "\x89PNG\r\n\x1a\n") return "png";
+  if (buffer.length > 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") return "webp";
+  if (buffer.length > 2 && buffer.toString("ascii", 0, 2) === "BM") return "bmp";
+  if (buffer.length > 3 && buffer.toString("ascii", 0, 3) === "GIF") return "gif";
+  return "jpg";
+}
 
 module.exports = async (req, res) => {
-  const { prompt, image_url, uid } = req.query;
+  const { prompt, image_url, image_b64, uid } = req.query;
 
   // ---- Validation des paramètres ----
   if (!prompt) {
     return res.status(400).json({ error: "Le paramètre 'prompt' est requis." });
   }
-  if (!image_url) {
-    return res.status(400).json({ error: "Le paramètre 'image_url' est requis." });
-  }
   if (!uid) {
     return res.status(400).json({ error: "Le paramètre 'uid' est requis." });
   }
+  if (!image_url && !image_b64) {
+    return res.status(400).json({
+      error: "Il faut fournir 'image_url' ou 'image_b64'.",
+    });
+  }
 
   try {
-    // 1) Télécharger + uploader l'image source vers Magic Hour
-    const filePath = await uploadSourceImage(image_url);
+    let filePath;
+
+    // Priorité à la base64 (plus fiable pour les pièces jointes Messenger)
+    if (image_b64) {
+      const { mime, base64 } = parseDataUrl(image_b64);
+      const buffer = Buffer.from(base64, "base64");
+      if (buffer.length === 0) {
+        return res.status(400).json({ error: "image_b64 est invalide (base64 vide)." });
+      }
+      const ext = mime ? extensionFromMime(mime) : extensionFromBuffer(buffer);
+      filePath = await uploadSourceBuffer(buffer, ext);
+    } else {
+      filePath = await uploadSourceImage(image_url);
+    }
 
     // 2) Soumettre la tâche d'édition
     const job = await createImageEdit({ prompt, imageFilePath: filePath, uid });
