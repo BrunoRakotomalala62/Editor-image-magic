@@ -2,7 +2,7 @@
  * Serverless function Vercel : GET /api/image
  * Édite une image via un prompt textuel (Magic Hour).
  */
-const { createImageEdit, getImageProject } = require("../lib/magichour");
+const { uploadSourceImage, createImageEdit, getImageProject } = require("../lib/magichour");
 
 module.exports = async (req, res) => {
   const { prompt, image_url, uid } = req.query;
@@ -19,13 +19,16 @@ module.exports = async (req, res) => {
   }
 
   try {
-    // 1) Soumettre la tâche d'édition
-    const job = await createImageEdit({ prompt, imageUrl: image_url, uid });
+    // 1) Télécharger + uploader l'image source vers Magic Hour
+    const filePath = await uploadSourceImage(image_url);
 
-    // 2) Attendre la fin du rendu
+    // 2) Soumettre la tâche d'édition
+    const job = await createImageEdit({ prompt, imageFilePath: filePath, uid });
+
+    // 3) Attendre la fin du rendu
     const result = await getImageProject(job.id);
 
-    // 3) Répondre
+    // 4) Répondre
     return res.json({
       success: true,
       uid,
